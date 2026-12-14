@@ -6,11 +6,23 @@ import com.sahil.offlinemessenger.bluetooth.BluetoothTransport
 import com.sahil.offlinemessenger.data.local.AppDatabase
 import com.sahil.offlinemessenger.data.repository.OfflineMessengerRepository
 
-class AppContainer(context: Context) {
-    private val database: AppDatabase = AppDatabase.getInstance(context)
-    val bluetoothTransport: BluetoothTransport = AndroidBluetoothTransport(context)
+class AppContainer private constructor(context: Context) {
+    private val appContext = context.applicationContext
+    private val database: AppDatabase = AppDatabase.getInstance(appContext)
+    val bluetoothTransport: BluetoothTransport = AndroidBluetoothTransport(appContext)
     val repository: OfflineMessengerRepository = OfflineMessengerRepository(
         dao = database.messengerDao(),
         bluetoothTransport = bluetoothTransport
     )
+
+    companion object {
+        @Volatile
+        private var INSTANCE: AppContainer? = null
+
+        fun getInstance(context: Context): AppContainer {
+            return INSTANCE ?: synchronized(this) {
+                INSTANCE ?: AppContainer(context.applicationContext).also { INSTANCE = it }
+            }
+        }
+    }
 }

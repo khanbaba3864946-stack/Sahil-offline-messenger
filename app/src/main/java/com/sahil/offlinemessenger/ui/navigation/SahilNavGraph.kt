@@ -63,6 +63,7 @@ fun SahilNavGraph(viewModel: MessengerViewModel) {
                 state = chatState,
                 onBack = { navController.popBackStack() },
                 onOpenBluetooth = { navController.navigate(Routes.BLUETOOTH) },
+                onLinkActivePeer = { address -> viewModel.linkActivePeerToMember(memberId, address) },
                 onSendMessage = { body -> viewModel.sendMessage(memberId, body) }
             )
         }
@@ -75,6 +76,7 @@ fun SahilNavGraph(viewModel: MessengerViewModel) {
                 onBack = { navController.popBackStack() },
                 onRefreshPermissions = viewModel::refreshBluetooth,
                 onStartListening = viewModel::startBluetoothListener,
+                onDisconnectPeer = viewModel::disconnectBluetoothPeer,
                 onStopTransport = viewModel::stopBluetoothTransport,
                 onConnectPeerToMember = viewModel::connectToPairedPeer
             )

@@ -16,7 +16,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        appContainer = AppContainer(applicationContext)
+        appContainer = AppContainer.getInstance(applicationContext)
 
         setContent {
             SahilOfflineMessengerTheme {
@@ -28,6 +28,13 @@ class MainActivity : ComponentActivity() {
                 )
                 SahilNavGraph(viewModel = viewModel)
             }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::appContainer.isInitialized) {
+            appContainer.bluetoothTransport.refreshRadioAndPermissions()
         }
     }
 }

@@ -20,10 +20,17 @@ sealed interface MemberMutationResult {
     data class Rejected(val reason: String) : MemberMutationResult
 }
 
+sealed interface IncomingMemberResolution {
+    data class UseExisting(val member: FamilyMemberEntity, val needsAddressBind: Boolean) : IncomingMemberResolution
+    data class CreatePeerMember(val displayName: String, val address: String) : IncomingMemberResolution
+    data object NoMembersAvailable : IncomingMemberResolution
+}
+
 /**
  * Pure domain rules for Sahil Offline Messenger:
  * - Family group strictly holds between 2 and 5 users.
  * - Offline messages are never marked delivered without a real connected link.
+ * - Incoming Bluetooth packets resolve cleanly on receiving phones even before manual MAC linking.
  */
 object FamilyMessengerRules {
     const val MIN_FAMILY_MEMBERS = 2
@@ -60,6 +67,51 @@ object FamilyMessengerRules {
             DeliveryStatus.QUEUED_LOCAL_UNDELIVERED
         }
     }
+
+    fun resolveIncomingPeerMember(
+        members: List<FamilyMemberEntity>,
+        senderAddress: String,
+        senderName: String,
+        selectedMemberId: Long?
+    ): IncomingMemberResolution {
+        val alreadyLinked = members.firstOrNull {
+            !it.bluetoothAddress.isNullOrBlank() &&
+                it.bluetoothAddress.equals(senderAddress, ignoreCase = true)
+        }
+        if (alreadyLinked != null) {
+            return IncomingMemberResolution.UseExisting(alreadyLinked, needsAddressBind = false)
+        }
+
+        val activeUnlinked = selectedMemberId?.let { id ->
+            members.firstOrNull { it.id == id && it.bluetoothAddress.isNullOrBlank() }
+        }
+        if (activeUnlinked != null) {
+            return IncomingMemberResolution.UseExisting(activeUnlinked, needsAddressBind = true)
+        }
+
+        val nameMatched = members.firstOrNull {
+            it.bluetoothAddress.isNullOrBlank() &&
+                it.displayName.equals(senderName.trim(), ignoreCase = true)
+        }
+        if (nameMatched != null) {
+            return IncomingMemberResolution.UseExisting(nameMatched, needsAddressBind = true)
+        }
+
+        if (members.size < MAX_FAMILY_MEMBERS) {
+            val safeName = senderName.trim().ifEmpty { "Family Peer" }.take(24)
+            return IncomingMemberResolution.CreatePeerMember(
+                displayName = safeName,
+                address = senderAddress
+            )
+        }
+
+        val fallback = members.firstOrNull { it.bluetoothAddress.isNullOrBlank() } ?: members.firstOrNull()
+        return if (fallback != null) {
+            IncomingMemberResolution.UseExisting(fallback, needsAddressBind = true)
+        } else {
+            IncomingMemberResolution.NoMembersAvailable
+        }
+    }
 }
 
 class OfflineMessengerRepository(
@@ -68,21 +120,55 @@ class OfflineMessengerRepository(
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+    @Volatile
+    private var activeChatMemberId: Long? = null
+
     init {
         // Persist real incoming Bluetooth packets to local SQLite Room storage
         scope.launch {
             bluetoothTransport.incomingPackets.collect { packet ->
+                if (dao.getMessageByPacketId(packet.packetId) != null) {
+                    return@collect
+                }
                 val members = dao.getFamilyMembersOnce()
-                val matchedMember = members.firstOrNull {
-                    it.bluetoothAddress.equals(packet.senderAddress, ignoreCase = true)
-                } ?: members.firstOrNull {
-                    it.displayName.equals(packet.senderName, ignoreCase = true)
+                val targetMemberId = when (
+                    val resolution = FamilyMessengerRules.resolveIncomingPeerMember(
+                        members = members,
+                        senderAddress = packet.senderAddress,
+                        senderName = packet.senderName,
+                        selectedMemberId = activeChatMemberId
+                    )
+                ) {
+                    is IncomingMemberResolution.UseExisting -> {
+                        if (resolution.needsAddressBind && packet.senderAddress.isNotBlank()) {
+                            dao.updateBluetoothAddress(resolution.member.id, packet.senderAddress)
+                        }
+                        resolution.member.id
+                    }
+                    is IncomingMemberResolution.CreatePeerMember -> {
+                        val uniqueName = if (members.any {
+                                it.displayName.equals(resolution.displayName, ignoreCase = true)
+                            }
+                        ) {
+                            "${resolution.displayName} (${resolution.address.takeLast(5)})"
+                        } else {
+                            resolution.displayName
+                        }
+                        dao.insertMember(
+                            FamilyMemberEntity(
+                                displayName = uniqueName,
+                                relationLabel = "Bluetooth Peer",
+                                bluetoothAddress = resolution.address
+                            )
+                        )
+                    }
+                    IncomingMemberResolution.NoMembersAvailable -> null
                 }
 
-                if (matchedMember != null) {
+                if (targetMemberId != null) {
                     dao.insertMessage(
                         ChatMessageEntity(
-                            memberId = matchedMember.id,
+                            memberId = targetMemberId,
                             packetId = packet.packetId,
                             body = packet.body,
                             isFromLocalUser = false,
@@ -103,6 +189,25 @@ class OfflineMessengerRepository(
                 )
             }
         }
+
+        // Automatically flush locally queued messages whenever a live RFCOMM link opens
+        scope.launch {
+            bluetoothTransport.connectionState.collect { state ->
+                if (state is BluetoothConnectionState.Connected && state.address.isNotBlank()) {
+                    val linkedMembers = dao.getFamilyMembersOnce().filter {
+                        it.bluetoothAddress != null &&
+                            it.bluetoothAddress.equals(state.address, ignoreCase = true)
+                    }
+                    linkedMembers.forEach { member ->
+                        flushQueuedMessagesIfConnected(member.id)
+                    }
+                }
+            }
+        }
+    }
+
+    fun setActiveChatMember(memberId: Long?) {
+        activeChatMemberId = memberId
     }
 
     fun observeFamilySummaries(): Flow<List<FamilyMemberSummary>> {

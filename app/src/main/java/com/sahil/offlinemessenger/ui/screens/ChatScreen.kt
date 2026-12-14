@@ -50,6 +50,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.sahil.offlinemessenger.bluetooth.BluetoothConnectionState
 import com.sahil.offlinemessenger.data.local.ChatMessageEntity
 import com.sahil.offlinemessenger.data.local.DeliveryStatus
 import com.sahil.offlinemessenger.ui.theme.HairlineSlate
@@ -73,6 +74,7 @@ fun ChatScreen(
     state: ChatUiState,
     onBack: () -> Unit,
     onOpenBluetooth: () -> Unit,
+    onLinkActivePeer: (address: String) -> Unit,
     onSendMessage: (String) -> Unit
 ) {
     var draft by remember { mutableStateOf("") }
@@ -82,6 +84,20 @@ fun ChatScreen(
         if (state.messages.isNotEmpty()) {
             listState.animateScrollToItem(state.messages.lastIndex)
         }
+    }
+
+    val btState = state.bluetoothState
+    val topBarSubtitle = when {
+        state.isLinkedToActiveBluetoothPeer && btState is BluetoothConnectionState.Connected ->
+            "Connected via Bluetooth (${btState.peerName}) · Offline Link"
+        btState is BluetoothConnectionState.Connecting ->
+            "Connecting RFCOMM to ${btState.peerName}..."
+        btState is BluetoothConnectionState.Reconnecting ->
+            "Reconnecting RFCOMM (${btState.attempt}/${btState.maxAttempts})..."
+        btState is BluetoothConnectionState.ListeningForFamilyPeers ->
+            "Listening RFCOMM · Saved locally until peer connects"
+        else ->
+            "Offline · Local storage only"
     }
 
     Scaffold(
@@ -111,11 +127,7 @@ fun ChatScreen(
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = if (state.isLinkedToActiveBluetoothPeer) {
-                                "Connected via Bluetooth · Offline Local Link"
-                            } else {
-                                "Offline · Local storage only"
-                            },
+                            text = topBarSubtitle,
                             style = MaterialTheme.typography.labelMedium,
                             color = PureWhite.copy(alpha = 0.85f)
                         )
@@ -203,20 +215,40 @@ fun ChatScreen(
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Outlined.WifiOff,
+                            imageVector = if (btState is BluetoothConnectionState.Connected) {
+                                Icons.Outlined.Bluetooth
+                            } else {
+                                Icons.Outlined.WifiOff
+                            },
                             contentDescription = null,
                             tint = OfflineAmberInk,
                             modifier = Modifier.size(16.dp)
                         )
-                        Spacer(modifier = Modifier.width(8.dp))
+                        val bannerText = when (btState) {
+                            is BluetoothConnectionState.Connected ->
+                                "Bluetooth connected to ${btState.peerName}, but this chat is not linked to that peer yet."
+                            is BluetoothConnectionState.Reconnecting ->
+                                "Reconnecting to ${btState.peerName} (${btState.attempt}/${btState.maxAttempts}). Messages sent now stay queued locally."
+                            else ->
+                                "No Bluetooth peer link. Messages sent now stay on this phone and are marked Not Delivered."
+                        }
                         Text(
-                            text = "No Bluetooth peer link. Messages sent now stay on this phone and are marked Not Delivered.",
+                            text = bannerText,
                             style = MaterialTheme.typography.labelMedium,
-                            color = OfflineAmberInk
+                            color = OfflineAmberInk,
+                            modifier = Modifier.weight(1f)
                         )
+                        if (btState is BluetoothConnectionState.Connected && btState.address.isNotBlank()) {
+                            androidx.compose.material3.TextButton(
+                                onClick = { onLinkActivePeer(btState.address) }
+                            ) {
+                                Text("Link Peer", color = SahilRoyalBlue)
+                            }
+                        }
                     }
                 }
             }

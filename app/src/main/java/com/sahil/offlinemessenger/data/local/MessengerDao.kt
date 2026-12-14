@@ -45,6 +45,9 @@ interface MessengerDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertMessage(message: ChatMessageEntity): Long
 
+    @Query("SELECT * FROM chat_messages WHERE packetId = :packetId LIMIT 1")
+    suspend fun getMessageByPacketId(packetId: String): ChatMessageEntity?
+
     @Query("UPDATE chat_messages SET deliveryStatus = :newStatus WHERE packetId = :packetId")
     suspend fun updateDeliveryStatusByPacketId(packetId: String, newStatus: DeliveryStatus)
 

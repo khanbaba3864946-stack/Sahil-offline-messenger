@@ -230,8 +230,10 @@ private fun OfflineConnectionCard(
     val badgeInk = if (isConnected) ConnectedTealInk else OfflineAmberInk
     val statusHeadline = when (bluetoothState) {
         is BluetoothConnectionState.Connected -> "Bluetooth Linked · ${bluetoothState.peerName}"
-        is BluetoothConnectionState.ListeningForFamilyPeers -> "Offline · Listening for nearby Bluetooth"
+        is BluetoothConnectionState.ListeningForFamilyPeers -> "Offline · Listening via RFCOMM"
         is BluetoothConnectionState.Connecting -> "Connecting to ${bluetoothState.peerName}..."
+        is BluetoothConnectionState.Reconnecting ->
+            "Reconnecting to ${bluetoothState.peerName} (${bluetoothState.attempt}/${bluetoothState.maxAttempts})..."
         is BluetoothConnectionState.PermissionRequired -> "Offline · Bluetooth permission needed"
         is BluetoothConnectionState.AdapterUnavailableOrDisabled -> "Offline · Bluetooth radio off"
         is BluetoothConnectionState.Error -> "Offline · ${bluetoothState.message}"

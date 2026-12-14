@@ -26,6 +26,8 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -35,6 +37,12 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -42,8 +50,11 @@ import com.sahil.offlinemessenger.bluetooth.BluetoothConnectionState
 import com.sahil.offlinemessenger.bluetooth.DiscoveredBluetoothPeer
 import com.sahil.offlinemessenger.bluetooth.SahilBluetoothProtocol
 import com.sahil.offlinemessenger.data.local.FamilyMemberSummary
+import com.sahil.offlinemessenger.ui.theme.ConnectedTealInk
 import com.sahil.offlinemessenger.ui.theme.HairlineSlate
+import com.sahil.offlinemessenger.ui.theme.OfflineAmberInk
 import com.sahil.offlinemessenger.ui.theme.PureWhite
+import com.sahil.offlinemessenger.ui.theme.SahilIceBlue
 import com.sahil.offlinemessenger.ui.theme.SahilRoyalBlue
 import com.sahil.offlinemessenger.ui.theme.SlateInk
 import com.sahil.offlinemessenger.ui.theme.SlateMuted
@@ -58,6 +69,7 @@ fun BluetoothArchitectureScreen(
     onBack: () -> Unit,
     onRefreshPermissions: () -> Unit,
     onStartListening: () -> Unit,
+    onDisconnectPeer: () -> Unit,
     onStopTransport: () -> Unit,
     onConnectPeerToMember: (memberId: Long, address: String) -> Unit
 ) {
@@ -65,6 +77,13 @@ fun BluetoothArchitectureScreen(
         contract = ActivityResultContracts.RequestMultiplePermissions()
     ) {
         onRefreshPermissions()
+    }
+
+    var selectedMemberId by remember { mutableStateOf<Long?>(null) }
+    LaunchedEffect(familySummaries) {
+        if (selectedMemberId == null || familySummaries.none { it.member.id == selectedMemberId }) {
+            selectedMemberId = familySummaries.firstOrNull()?.member?.id
+        }
     }
 
     Scaffold(
@@ -123,24 +142,35 @@ fun BluetoothArchitectureScreen(
                         )
                         Spacer(modifier = Modifier.height(6.dp))
                         val statusLabel = when (bluetoothState) {
-                            is BluetoothConnectionState.Offline -> "Offline · Local Device Only"
+                            is BluetoothConnectionState.Offline ->
+                                "Offline · Local Device Only (Not Listening)"
                             is BluetoothConnectionState.AdapterUnavailableOrDisabled ->
                                 "Bluetooth radio unavailable or turned off"
                             is BluetoothConnectionState.PermissionRequired ->
-                                "Bluetooth permission required"
+                                "Bluetooth permission required — tap Grant & Refresh"
                             is BluetoothConnectionState.ListeningForFamilyPeers ->
-                                "Listening for nearby family peers (RFCOMM)"
+                                "Listening for incoming RFCOMM connections (Ready to receive)"
                             is BluetoothConnectionState.Connecting ->
-                                "Connecting to ${bluetoothState.peerName}..."
+                                "Connecting RFCOMM to ${bluetoothState.peerName} (${bluetoothState.address})..."
+                            is BluetoothConnectionState.Reconnecting ->
+                                "Reconnecting to ${bluetoothState.peerName} (Attempt ${bluetoothState.attempt}/${bluetoothState.maxAttempts}): ${bluetoothState.reason}"
                             is BluetoothConnectionState.Connected ->
-                                "Connected to ${bluetoothState.peerName} (${bluetoothState.address})"
+                                "Connected to ${bluetoothState.peerName} (${bluetoothState.address}) · Live RFCOMM Messaging"
                             is BluetoothConnectionState.Error ->
                                 "Error: ${bluetoothState.message}"
+                        }
+                        val statusColor = when (bluetoothState) {
+                            is BluetoothConnectionState.Connected -> ConnectedTealInk
+                            is BluetoothConnectionState.Error,
+                            is BluetoothConnectionState.PermissionRequired,
+                            is BluetoothConnectionState.AdapterUnavailableOrDisabled,
+                            is BluetoothConnectionState.Reconnecting -> OfflineAmberInk
+                            else -> SahilRoyalBlue
                         }
                         Text(
                             text = statusLabel,
                             style = MaterialTheme.typography.bodyMedium,
-                            color = SahilRoyalBlue
+                            color = statusColor
                         )
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
@@ -164,7 +194,8 @@ fun BluetoothArchitectureScreen(
                                     } else {
                                         arrayOf(
                                             Manifest.permission.BLUETOOTH,
-                                            Manifest.permission.BLUETOOTH_ADMIN
+                                            Manifest.permission.BLUETOOTH_ADMIN,
+                                            Manifest.permission.ACCESS_FINE_LOCATION
                                         )
                                     }
                                     permissionLauncher.launch(permissions)
@@ -176,6 +207,14 @@ fun BluetoothArchitectureScreen(
                             OutlinedButton(onClick = onStartListening) {
                                 Text("Listen RFCOMM")
                             }
+                            if (bluetoothState is BluetoothConnectionState.Connected ||
+                                bluetoothState is BluetoothConnectionState.Connecting ||
+                                bluetoothState is BluetoothConnectionState.Reconnecting
+                            ) {
+                                OutlinedButton(onClick = onDisconnectPeer) {
+                                    Text("Disconnect Peer")
+                                }
+                            }
                             OutlinedButton(onClick = onStopTransport) {
                                 Text("Stop")
                             }
@@ -184,12 +223,61 @@ fun BluetoothArchitectureScreen(
                 }
             }
 
+            if (familySummaries.isNotEmpty()) {
+                item {
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = PureWhite),
+                        border = BorderStroke(1.dp, HairlineSlate),
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(16.dp)) {
+                            Text(
+                                text = "Link Target Family Member",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = SlateInk
+                            )
+                            Text(
+                                text = "Choose which family chat binds to the paired phone you connect.",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = SlateMuted
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                familySummaries.forEach { summary ->
+                                    val selected = summary.member.id == selectedMemberId
+                                    FilterChip(
+                                        selected = selected,
+                                        onClick = { selectedMemberId = summary.member.id },
+                                        label = { Text(summary.member.displayName) },
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = SahilIceBlue,
+                                            selectedLabelColor = SahilRoyalBlue
+                                        )
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             item {
-                Text(
-                    text = "Paired Bluetooth Devices (${pairedPeers.size})",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = SlateInk
-                )
+                Column {
+                    Text(
+                        text = "Paired Bluetooth Devices (${pairedPeers.size})",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = SlateInk
+                    )
+                    Text(
+                        text = "Pairing in Android settings does not open messaging. Tap Connect while Sahil Offline Messenger is open on the other phone.",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = SlateMuted
+                    )
+                }
             }
 
             if (pairedPeers.isEmpty()) {
@@ -210,7 +298,11 @@ fun BluetoothArchitectureScreen(
                 }
             } else {
                 items(pairedPeers, key = { it.address }) { peer ->
-                    val firstMember = familySummaries.firstOrNull()?.member
+                    val targetMemberId = selectedMemberId ?: familySummaries.firstOrNull()?.member?.id
+                    val isPeerActivelyConnected =
+                        bluetoothState is BluetoothConnectionState.Connected &&
+                            bluetoothState.address.equals(peer.address, ignoreCase = true)
+
                     Card(
                         colors = CardDefaults.cardColors(containerColor = PureWhite),
                         border = BorderStroke(1.dp, HairlineSlate),
@@ -221,7 +313,8 @@ fun BluetoothArchitectureScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(14.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
@@ -230,14 +323,22 @@ fun BluetoothArchitectureScreen(
                                     color = SlateInk
                                 )
                                 Text(
-                                    text = peer.address,
+                                    text = if (isPeerActivelyConnected) {
+                                        "${peer.address} · RFCOMM connected"
+                                    } else {
+                                        "${peer.address} · Paired only (Not connected)"
+                                    },
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = SlateMuted
+                                    color = if (isPeerActivelyConnected) ConnectedTealInk else SlateMuted
                                 )
                             }
-                            if (firstMember != null) {
+                            if (isPeerActivelyConnected) {
+                                OutlinedButton(onClick = onDisconnectPeer) {
+                                    Text("Disconnect")
+                                }
+                            } else if (targetMemberId != null) {
                                 Button(
-                                    onClick = { onConnectPeerToMember(firstMember.id, peer.address) },
+                                    onClick = { onConnectPeerToMember(targetMemberId, peer.address) },
                                     colors = ButtonDefaults.buttonColors(containerColor = SahilRoyalBlue)
                                 ) {
                                     Text("Connect")

@@ -103,6 +103,7 @@ class MessengerViewModel(
 
     fun selectMemberForChat(memberId: Long) {
         _selectedMemberId.value = memberId
+        repository.setActiveChatMember(memberId)
     }
 
     fun addFamilyMember(name: String, relation: String) {
@@ -141,6 +142,10 @@ class MessengerViewModel(
         bluetoothTransport.startListeningServer()
     }
 
+    fun disconnectBluetoothPeer() {
+        bluetoothTransport.disconnectActivePeer()
+    }
+
     fun stopBluetoothTransport() {
         bluetoothTransport.stopTransport()
     }
@@ -149,6 +154,13 @@ class MessengerViewModel(
         viewModelScope.launch {
             repository.linkBluetoothAddress(memberId, address)
             bluetoothTransport.connectToPeer(address)
+        }
+    }
+
+    fun linkActivePeerToMember(memberId: Long, address: String) {
+        viewModelScope.launch {
+            repository.linkBluetoothAddress(memberId, address)
+            repository.flushQueuedMessagesIfConnected(memberId)
         }
     }
 
