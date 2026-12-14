@@ -71,7 +71,8 @@ fun BluetoothArchitectureScreen(
     onStartListening: () -> Unit,
     onDisconnectPeer: () -> Unit,
     onStopTransport: () -> Unit,
-    onConnectPeerToMember: (memberId: Long, address: String) -> Unit
+    onConnectPeerToMember: (memberId: Long, address: String) -> Unit,
+    bottomBar: @Composable () -> Unit = {}
 ) {
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
@@ -106,19 +107,20 @@ fun BluetoothArchitectureScreen(
                 title = {
                     Column {
                         Text(
-                            text = "Bluetooth Nearby Architecture",
+                            text = "Bluetooth Nearby Settings",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "RFCOMM Local Transport · Zero Internet",
+                            text = "RFCOMM Diagnostics & Peer Linking",
                             style = MaterialTheme.typography.labelMedium,
                             color = PureWhite.copy(alpha = 0.85f)
                         )
                     }
                 }
             )
-        }
+        },
+        bottomBar = bottomBar
     ) { innerPadding ->
         LazyColumn(
             modifier = Modifier

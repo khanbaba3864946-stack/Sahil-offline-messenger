@@ -10,8 +10,10 @@ import com.sahil.offlinemessenger.data.local.FamilyMemberEntity
 import com.sahil.offlinemessenger.data.repository.FamilyMessengerRules
 import com.sahil.offlinemessenger.data.repository.IncomingMemberResolution
 import com.sahil.offlinemessenger.data.repository.MemberMutationResult
+import com.sahil.offlinemessenger.ui.navigation.SahilRoutes
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -122,5 +124,14 @@ class OfflineMessengerRulesTest {
         activeSelectedResolution as IncomingMemberResolution.UseExisting
         assertEquals(2L, activeSelectedResolution.member.id)
         assertTrue(activeSelectedResolution.needsAddressBind)
+    }
+
+    @Test
+    fun navigationLaunchScreenIsHomeAndEachMemberHasDistinctChatRoute() {
+        assertEquals(SahilRoutes.HOME, SahilRoutes.INITIAL)
+        assertNotEquals(SahilRoutes.BLUETOOTH, SahilRoutes.INITIAL)
+        assertEquals("chat/1", SahilRoutes.chatRoute(1L))
+        assertEquals("chat/4", SahilRoutes.chatRoute(4L))
+        assertNotEquals(SahilRoutes.chatRoute(1L), SahilRoutes.chatRoute(4L))
     }
 }

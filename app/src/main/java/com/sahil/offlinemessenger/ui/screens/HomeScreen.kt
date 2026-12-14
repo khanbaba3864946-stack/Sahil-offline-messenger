@@ -22,10 +22,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Bluetooth
-import androidx.compose.material.icons.outlined.BluetoothDisabled
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.Forum
 import androidx.compose.material.icons.outlined.WifiOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -83,7 +82,8 @@ fun HomeScreen(
     onOpenBluetoothArchitecture: () -> Unit,
     onAddMember: (name: String, relation: String) -> Unit,
     onRemoveMember: (Long) -> Unit,
-    onDismissFeedback: () -> Unit
+    onDismissFeedback: () -> Unit,
+    bottomBar: @Composable () -> Unit = {}
 ) {
     var showAddDialog by remember { mutableStateOf(false) }
 
@@ -97,29 +97,49 @@ fun HomeScreen(
                     actionIconContentColor = PureWhite
                 ),
                 title = {
-                    Column {
-                        Text(
-                            text = "Sahil Offline Messenger",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = "Local Family Messaging · No Cloud",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = PureWhite.copy(alpha = 0.84f)
-                        )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(PureWhite.copy(alpha = 0.16f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Forum,
+                                contentDescription = null,
+                                tint = PureWhite,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        Column {
+                            Text(
+                                text = "Sahil Offline Messenger",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "Private Family Chat · Local Device Only",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = PureWhite.copy(alpha = 0.85f)
+                            )
+                        }
                     }
                 },
                 actions = {
                     IconButton(onClick = onOpenBluetoothArchitecture) {
                         Icon(
                             imageVector = Icons.Outlined.Bluetooth,
-                            contentDescription = "Bluetooth Architecture"
+                            contentDescription = "Bluetooth Settings"
                         )
                     }
                 }
             )
         },
+        bottomBar = bottomBar,
         floatingActionButton = {
             if (state.canAddMoreMembers) {
                 FloatingActionButton(
@@ -143,7 +163,7 @@ fun HomeScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
-                OfflineConnectionCard(
+                CompactOfflineStatusBar(
                     bluetoothState = state.bluetoothState,
                     queuedUndeliveredCount = state.totalQueuedUndelivered,
                     onOpenBluetooth = onOpenBluetoothArchitecture
@@ -154,7 +174,7 @@ fun HomeScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 4.dp),
+                        .padding(top = 2.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -164,7 +184,7 @@ fun HomeScreen(
                         color = SlateInk
                     )
                     Text(
-                        text = "2–5 local users",
+                        text = "Tap a member to chat",
                         style = MaterialTheme.typography.labelMedium,
                         color = SlateMuted
                     )
@@ -220,7 +240,7 @@ fun HomeScreen(
 }
 
 @Composable
-private fun OfflineConnectionCard(
+private fun CompactOfflineStatusBar(
     bluetoothState: BluetoothConnectionState,
     queuedUndeliveredCount: Int,
     onOpenBluetooth: () -> Unit
@@ -243,85 +263,60 @@ private fun OfflineConnectionCard(
     Card(
         colors = CardDefaults.cardColors(containerColor = PureWhite),
         border = BorderStroke(1.dp, HairlineSlate),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(14.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(badgeBg),
+                contentAlignment = Alignment.Center
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(CircleShape)
-                        .background(badgeBg),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = if (isConnected) Icons.Outlined.Bluetooth else Icons.Outlined.WifiOff,
-                        contentDescription = null,
-                        tint = badgeInk,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = statusHeadline,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = SlateInk
-                    )
-                    Text(
-                        text = if (isConnected) {
-                            "Direct nearby Bluetooth RFCOMM session active."
-                        } else {
-                            "No server or cloud. Sent messages are saved locally as Not Delivered until a Bluetooth link opens."
-                        },
-                        style = MaterialTheme.typography.labelMedium,
-                        color = SlateMuted
-                    )
-                }
+                Icon(
+                    imageVector = if (isConnected) Icons.Outlined.Bluetooth else Icons.Outlined.WifiOff,
+                    contentDescription = null,
+                    tint = badgeInk,
+                    modifier = Modifier.size(18.dp)
+                )
             }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = statusHeadline,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = SlateInk,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = if (isConnected) {
+                        "Bluetooth RFCOMM active · $queuedUndeliveredCount queued"
+                    } else {
+                        "No cloud · $queuedUndeliveredCount queued locally (Not delivered)"
+                    },
+                    style = MaterialTheme.typography.labelMedium,
+                    color = SlateMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            OutlinedButton(
+                onClick = onOpenBluetooth,
+                border = BorderStroke(1.dp, SahilRoyalBlue.copy(alpha = 0.35f)),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.Outlined.Schedule,
-                        contentDescription = null,
-                        tint = SlateMuted,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = "$queuedUndeliveredCount queued locally",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = SlateMuted
-                    )
-                }
-                OutlinedButton(
-                    onClick = onOpenBluetooth,
-                    border = BorderStroke(1.dp, SahilRoyalBlue.copy(alpha = 0.35f)),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.BluetoothDisabled,
-                        contentDescription = null,
-                        tint = SahilRoyalBlue,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = "Bluetooth Link",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = SahilRoyalBlue
-                    )
-                }
+                Text(
+                    text = if (isConnected) "Linked" else "Link",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = SahilRoyalBlue
+                )
             }
         }
     }
