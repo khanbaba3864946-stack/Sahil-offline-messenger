@@ -92,6 +92,13 @@ fun SahilNavGraph(viewModel: MessengerViewModel) {
     val chatState by viewModel.chatUiState.collectAsStateWithLifecycle()
     val bluetoothState by viewModel.bluetoothState.collectAsStateWithLifecycle()
     val pairedPeers by viewModel.pairedPeers.collectAsStateWithLifecycle()
+    val nearbyPeers by viewModel.nearbyPeers.collectAsStateWithLifecycle()
+    val isDiscovering by viewModel.isDiscovering.collectAsStateWithLifecycle()
+    val isListening by viewModel.isListening.collectAsStateWithLifecycle()
+    val isDiscoverable by viewModel.isDiscoverable.collectAsStateWithLifecycle()
+    val localDeviceName by viewModel.localDeviceName.collectAsStateWithLifecycle()
+    val missingPermissions by viewModel.missingPermissions.collectAsStateWithLifecycle()
+    val statusNotice by viewModel.statusNotice.collectAsStateWithLifecycle()
 
     val navigateToHomeTab: () -> Unit = {
         navController.navigate(SahilRoutes.HOME) {
@@ -101,6 +108,7 @@ fun SahilNavGraph(viewModel: MessengerViewModel) {
     }
 
     val navigateToBluetoothTab: () -> Unit = {
+        viewModel.refreshBluetooth()
         navController.navigate(SahilRoutes.BLUETOOTH) {
             popUpTo(SahilRoutes.HOME) { saveState = true }
             launchSingleTop = true
@@ -167,10 +175,21 @@ fun SahilNavGraph(viewModel: MessengerViewModel) {
             BluetoothArchitectureScreen(
                 bluetoothState = bluetoothState,
                 pairedPeers = pairedPeers,
+                nearbyPeers = nearbyPeers,
+                isDiscovering = isDiscovering,
+                isListening = isListening,
+                isDiscoverable = isDiscoverable,
+                localDeviceName = localDeviceName,
+                missingPermissions = missingPermissions,
+                statusNotice = statusNotice,
                 familySummaries = homeState.familySummaries,
                 onBack = navigateToHomeTab,
                 onRefreshPermissions = viewModel::refreshBluetooth,
                 onStartListening = viewModel::startBluetoothListener,
+                onStartDiscovery = viewModel::startNearbyDiscovery,
+                onStopDiscovery = viewModel::stopNearbyDiscovery,
+                onPairWithDevice = viewModel::pairWithDevice,
+                onDismissNotice = viewModel::clearBluetoothNotice,
                 onDisconnectPeer = viewModel::disconnectBluetoothPeer,
                 onStopTransport = viewModel::stopBluetoothTransport,
                 onConnectPeerToMember = viewModel::connectToPairedPeer,

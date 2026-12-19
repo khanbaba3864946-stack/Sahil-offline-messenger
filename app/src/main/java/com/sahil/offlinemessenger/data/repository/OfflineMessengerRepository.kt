@@ -183,6 +183,8 @@ class OfflineMessengerRepository(
                             deliveryStatus = DeliveryStatus.RECEIVED_VIA_BLUETOOTH
                         )
                     )
+                    // Flush any queued outgoing messages waiting for this peer now that the link is verified
+                    flushQueuedMessagesIfConnected(targetMemberId)
                 }
             }
         }
@@ -197,7 +199,21 @@ class OfflineMessengerRepository(
             }
         }
 
-        // Automatically flush locally queued messages whenever a live RFCOMM link opens
+        // Automatically flush locally queued messages whenever a live RFCOMM link opens or HELLO identifies peer
+        scope.launch {
+            bluetoothTransport.peerConnectedEvents.collect { event ->
+                if (event.address.isBlank()) return@collect
+                val linkedMembers = dao.getFamilyMembersOnce().filter {
+                    it.bluetoothAddress != null &&
+                        it.bluetoothAddress.equals(event.address, ignoreCase = true)
+                }
+                linkedMembers.forEach { member ->
+                    flushQueuedMessagesIfConnected(member.id)
+                }
+            }
+        }
+
+        // Also flush when state transitions directly to Connected
         scope.launch {
             bluetoothTransport.connectionState.collect { state ->
                 if (state is BluetoothConnectionState.Connected && state.address.isNotBlank()) {

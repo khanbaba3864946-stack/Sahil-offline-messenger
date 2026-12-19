@@ -16,7 +16,6 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
@@ -49,6 +48,27 @@ class MessengerViewModel(
 
     val pairedPeers: StateFlow<List<DiscoveredBluetoothPeer>> =
         bluetoothTransport.pairedFamilyPeers
+
+    val nearbyPeers: StateFlow<List<DiscoveredBluetoothPeer>> =
+        bluetoothTransport.nearbyPeers
+
+    val isDiscovering: StateFlow<Boolean> =
+        bluetoothTransport.isDiscovering
+
+    val isListening: StateFlow<Boolean> =
+        bluetoothTransport.isListening
+
+    val isDiscoverable: StateFlow<Boolean> =
+        bluetoothTransport.isDiscoverable
+
+    val localDeviceName: StateFlow<String> =
+        bluetoothTransport.localDeviceName
+
+    val missingPermissions: StateFlow<List<String>> =
+        bluetoothTransport.missingPermissions
+
+    val statusNotice: StateFlow<String?> =
+        bluetoothTransport.statusNotice
 
     val bluetoothState: StateFlow<BluetoothConnectionState> =
         bluetoothTransport.connectionState
@@ -140,6 +160,22 @@ class MessengerViewModel(
 
     fun startBluetoothListener() {
         bluetoothTransport.startListeningServer()
+    }
+
+    fun startNearbyDiscovery() {
+        bluetoothTransport.startDiscovery()
+    }
+
+    fun stopNearbyDiscovery() {
+        bluetoothTransport.stopDiscovery()
+    }
+
+    fun pairWithDevice(address: String) {
+        bluetoothTransport.pairWithDevice(address)
+    }
+
+    fun clearBluetoothNotice() {
+        bluetoothTransport.clearStatusNotice()
     }
 
     fun disconnectBluetoothPeer() {

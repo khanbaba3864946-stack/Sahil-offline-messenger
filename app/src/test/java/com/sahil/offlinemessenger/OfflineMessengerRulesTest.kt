@@ -2,7 +2,13 @@ package com.sahil.offlinemessenger
 
 import com.sahil.offlinemessenger.bluetooth.BluetoothConnectionState
 import com.sahil.offlinemessenger.bluetooth.BluetoothFrame
+import com.sahil.offlinemessenger.bluetooth.BluetoothPeerListReducer
+import com.sahil.offlinemessenger.bluetooth.BluetoothPermissionHelper
+import com.sahil.offlinemessenger.bluetooth.DiscoveredBluetoothPeer
+import com.sahil.offlinemessenger.bluetooth.PeerBondStatus
 import com.sahil.offlinemessenger.bluetooth.ReconnectBackoffPolicy
+import com.sahil.offlinemessenger.bluetooth.RfcommDialPlan
+import com.sahil.offlinemessenger.bluetooth.RfcommDialStep
 import com.sahil.offlinemessenger.bluetooth.SahilBluetoothCodec
 import com.sahil.offlinemessenger.bluetooth.SahilBluetoothProtocol
 import com.sahil.offlinemessenger.data.local.DeliveryStatus
@@ -75,6 +81,9 @@ class OfflineMessengerRulesTest {
     @Test
     fun pairingAndListeningAreNeverTreatedAsActiveMessagingConnection() {
         assertFalse(ReconnectBackoffPolicy.isMessagingConnectionActive(BluetoothConnectionState.Offline))
+        assertFalse(ReconnectBackoffPolicy.isMessagingConnectionActive(BluetoothConnectionState.AdapterUnavailable))
+        assertFalse(ReconnectBackoffPolicy.isMessagingConnectionActive(BluetoothConnectionState.BluetoothDisabled))
+        assertFalse(ReconnectBackoffPolicy.isMessagingConnectionActive(BluetoothConnectionState.PermissionRequired))
         assertFalse(ReconnectBackoffPolicy.isMessagingConnectionActive(BluetoothConnectionState.ListeningForFamilyPeers))
         assertFalse(
             ReconnectBackoffPolicy.isMessagingConnectionActive(
@@ -97,6 +106,93 @@ class OfflineMessengerRulesTest {
         )
         assertTrue(errMsg.contains("read ret: -1"))
         assertTrue(ReconnectBackoffPolicy.delayMillisForAttempt(2) > ReconnectBackoffPolicy.delayMillisForAttempt(1))
+        assertFalse(ReconnectBackoffPolicy.isLinkStale(lastActivityMillis = 10_000L, nowMillis = 25_000L))
+        assertTrue(ReconnectBackoffPolicy.isLinkStale(lastActivityMillis = 10_000L, nowMillis = 60_000L))
+    }
+
+    @Test
+    fun permissionHelperSeparatesAndroid12AndLegacyPermissionsAndBaselineStates() {
+        val api34Perms = BluetoothPermissionHelper.requiredPermissionsForSdk(34)
+        assertTrue(api34Perms.contains("android.permission.BLUETOOTH_SCAN"))
+        assertTrue(api34Perms.contains("android.permission.BLUETOOTH_CONNECT"))
+        assertTrue(api34Perms.contains("android.permission.BLUETOOTH_ADVERTISE"))
+        assertFalse(api34Perms.contains("android.permission.ACCESS_FINE_LOCATION"))
+
+        val api30Perms = BluetoothPermissionHelper.requiredPermissionsForSdk(30)
+        assertTrue(api30Perms.contains("android.permission.ACCESS_FINE_LOCATION"))
+        assertTrue(api30Perms.contains("android.permission.BLUETOOTH"))
+
+        assertEquals(
+            BluetoothConnectionState.AdapterUnavailable,
+            BluetoothPermissionHelper.resolveBaselineState(
+                hasAdapter = false,
+                adapterEnabled = false,
+                hasCorePermissions = false
+            )
+        )
+        assertEquals(
+            BluetoothConnectionState.PermissionRequired,
+            BluetoothPermissionHelper.resolveBaselineState(
+                hasAdapter = true,
+                adapterEnabled = false,
+                hasCorePermissions = false
+            )
+        )
+        assertEquals(
+            BluetoothConnectionState.BluetoothDisabled,
+            BluetoothPermissionHelper.resolveBaselineState(
+                hasAdapter = true,
+                adapterEnabled = false,
+                hasCorePermissions = true
+            )
+        )
+        assertEquals(
+            BluetoothConnectionState.Offline,
+            BluetoothPermissionHelper.resolveBaselineState(
+                hasAdapter = true,
+                adapterEnabled = true,
+                hasCorePermissions = true
+            )
+        )
+    }
+
+    @Test
+    fun rfcommDialPlanPrefersInsecureForUnpairedAndSecureForBondedPeers() {
+        val bondedPlan = RfcommDialPlan.stepsForBondState(isBonded = true)
+        assertEquals(RfcommDialStep.SECURE, bondedPlan.first())
+        assertTrue(bondedPlan.contains(RfcommDialStep.INSECURE))
+        assertTrue(bondedPlan.contains(RfcommDialStep.SDP_REFRESH_INSECURE))
+
+        val unpairedPlan = RfcommDialPlan.stepsForBondState(isBonded = false)
+        assertEquals(RfcommDialStep.INSECURE, unpairedPlan.first())
+        assertTrue(unpairedPlan.contains(RfcommDialStep.SDP_REFRESH_INSECURE))
+    }
+
+    @Test
+    fun peerDiscoveryReducerDeduplicatesAndPreservesFriendlyNames() {
+        val first = BluetoothPeerListReducer.mergeDiscoveredPeer(
+            existing = emptyList(),
+            incoming = DiscoveredBluetoothPeer(
+                name = "OPPO A38",
+                address = "11:22:33:44:55:66",
+                isPaired = false,
+                rssi = -65
+            )
+        )
+        val merged = BluetoothPeerListReducer.mergeDiscoveredPeer(
+            existing = first,
+            incoming = DiscoveredBluetoothPeer(
+                name = "Nearby Device",
+                address = "11:22:33:44:55:66",
+                isPaired = true,
+                bondStatus = PeerBondStatus.BONDED,
+                rssi = -52
+            )
+        )
+        assertEquals(1, merged.size)
+        assertEquals("OPPO A38", merged[0].name)
+        assertTrue(merged[0].isPaired)
+        assertEquals(-52, merged[0].rssi)
     }
 
     @Test
